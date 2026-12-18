@@ -1,0 +1,36 @@
+name: Linux release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and check Linux amd64 executable
+        run: |
+          go mod tidy
+          go mod verify
+          go test ./...
+          go build -trimpath -ldflags="-s -w" -o movie-linux-amd64 .
+          ./movie-linux-amd64 --version
+          sha256sum movie-linux-amd64 > movie-linux-amd64.sha256
+      - name: Publish binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-$GITHUB_SHA" --target "$GITHUB_SHA" \
+            --title "Linux amd64 ${GITHUB_SHA:0:12}" --notes "Source commit $GITHUB_SHA" \
+            movie-linux-amd64 movie-linux-amd64.sha256
